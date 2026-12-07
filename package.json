@@ -1,0 +1,29 @@
+{
+  "name": "event-horizon-trading-bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Market-data foundation for the Event Horizon convergence arbitrage bot",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/main.ts --web",
+    "dev:console": "tsx src/main.ts --console",
+    "snapshot": "tsx src/main.ts --once",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/main.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "ccxt": "4.5.74",
+    "decimal.js": "10.6.0",
+    "protobufjs": "7.6.5",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.2.0",
+    "tsx": "4.23.12",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "pnpm@11.19.0"
+}

@@ -1,0 +1,42 @@
+name: event-horizon
+services:
+  bot:
+    build: .
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 90s
+    environment:
+      APP_ENV_FILE: /app/config/.env
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: "3000"
+      PUBLIC_ORIGIN: http://localhost:3000
+      DASHBOARD_LOCAL_ONLY: "true"
+      DATABASE_PATH: /app/data/event-horizon.db
+      AUTO_START_ENTRIES: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - type: bind
+        source: ./data
+        target: /app/data
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ./runtime
+        target: /app/runtime
+        bind:
+          create_host_path: true
+      - type: bind
+        source: ./config
+        target: /app/config
+        bind:
+          create_host_path: true
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

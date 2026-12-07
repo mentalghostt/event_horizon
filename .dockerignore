@@ -1,0 +1,13 @@
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.json
+!src
+!src/**
+!web
+!web/**
+!ops
+!ops/container-entrypoint.mjs
+!ops/healthcheck.mjs
+!ops/backup.mjs

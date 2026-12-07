@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="ru" data-theme="standard" data-theme-preference="system">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="dark">
+    <title>Event Horizon · Market Matrix</title>
+    <script>
+      (() => {
+        const storageKey = 'event-horizon.color-theme';
+        const preferences = new Set(['system', 'standard', 'sberbank-money']);
+        let preference = 'system';
+        try {
+          const storedPreference = window.localStorage.getItem(storageKey);
+          if (preferences.has(storedPreference)) preference = storedPreference;
+        } catch {
+          // System mode remains the safe default when storage is unavailable.
+        }
+        const systemTheme = window.matchMedia('(prefers-color-scheme: light)').matches
+          ? 'sberbank-money'
+          : 'standard';
+        const resolvedTheme = preference === 'system' ? systemTheme : preference;
+        document.documentElement.dataset.themePreference = preference;
+        document.documentElement.dataset.theme = resolvedTheme;
+        document.querySelector('meta[name="color-scheme"]').content =
+          resolvedTheme === 'sberbank-money' ? 'light' : 'dark';
+      })();
+    </script>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="aero-atmosphere" aria-hidden="true">
+      <span class="aero-orb aero-orb-cyan"></span>
+      <span class="aero-orb aero-orb-green"></span>
+      <span class="aero-orb aero-orb-blue"></span>
+      <span class="aero-bubble aero-bubble-one"></span>
+      <span class="aero-bubble aero-bubble-two"></span>
+      <span class="aero-ripple"></span>
+    </div>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand-block">
+          <div class="brand-mark" aria-hidden="true"><span></span></div>
+          <div>
+            <p class="eyebrow">EVENT HORIZON</p>
+            <h1>Market Matrix</h1>
+          </div>
+        </div>
+
+        <div class="connection" id="connection" data-state="connecting" role="status">
+          <span class="connection-dot"></span>
+          <span id="connection-label">Подключение</span>
+        </div>
+      </header>
+
+      <section class="summary" aria-label="Состояние потоков">
+        <article class="metric metric-primary">
+          <span class="metric-label">Живые потоки</span>
+          <strong id="metric-live">—</strong>
+          <span class="metric-note">свежие bid/ask выбранной таблицы</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">Устаревшие</span>
+          <strong id="metric-stale">—</strong>
+          <span class="metric-note">старше порога freshness</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">Недоступные</span>
+          <strong id="metric-unavailable">—</strong>
+          <span class="metric-note">рынок отсутствует</span>
+        </article>
+        <article class="metric">
+          <span class="metric-label">Ошибки</span>
+          <strong id="metric-errors">—</strong>
+          <span class="metric-note">требуют внимания</span>
+        </article>
+      </section>
+
+      <details class="matrix-card feed-diagnostics" id="feed-diagnostics">
+        <summary id="feed-health-label">Диагностика всех наблюдаемых рынков</summary>
+        <p>Это состояние источников цен, не гарантия исполнения или прибыли. «Нет рынка» не считается ошибкой потока. L2 проверяется отдельно перед торговыми действиями.</p>
+        <div id="feed-health-roles" aria-live="off"></div>
+      </details>
+      <section class="matrix-card">
+        <div class="view-tabs" role="tablist" aria-label="Режим таблицы">
+          <button class="view-tab is-active" type="button" role="tab" aria-selected="true" data-view="prices">Цены</button>
+          <button class="view-tab" type="button" role="tab" aria-selected="false" data-view="deltas">Дельты Spot / Futures</button>
+          <button class="view-tab" type="button" role="tab" aria-selected="false" data-view="bot">Бот</button>
+          <button class="view-tab" type="button" role="tab" aria-selected="false" data-view="statistics">Статистика</button>
+          <button class="view-tab" type="button" role="tab" aria-selected="false" data-view="settings">Настройки</button>
+        </div>
+
+        <div class="matrix-toolbar">
+          <div>
+            <div class="title-line">
+              <h2 id="view-title">Цены топ‑100 монет</h2>
+              <span class="source-badge" id="source-badge">загрузка…</span>
+            </div>
+            <p id="matrix-subtitle">Получаем рыночные данные</p>
+          </div>
+
+          <div class="toolbar-controls">
+            <label class="search-control">
+              <span class="sr-only">Поиск монеты</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.35-4.35m2.35-5.65A8 8 0 1 1 3 11a8 8 0 0 1 16 0Z"/></svg>
+              <input id="coin-search" type="search" placeholder="Найти монету" autocomplete="off">
+            </label>
+            <label class="select-control">
+              <span class="sr-only">Фильтр рынков</span>
+              <select id="market-filter">
+                <option value="all">Все монеты</option>
+                <option value="cross">Есть на всех рынках</option>
+                <option value="entry">Дельта ≥ 0,55%</option>
+                <option value="issues">Только проблемы</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="market-exchange-manager" id="market-exchange-manager">
+          <div class="market-exchange-manager-head">
+            <div>
+              <strong id="market-exchange-title">Биржи таблицы «Цены»</strong>
+              <span>Публичные Spot и Futures потоки · не влияет на торговый список</span>
+            </div>
+            <span id="market-exchange-count">—</span>
+          </div>
+          <div id="market-exchanges" class="exchange-chips market-exchange-chips"></div>
+          <div class="exchange-controls market-exchange-controls">
+            <label>
+              <span class="sr-only">Добавить биржу в текущую таблицу</span>
+              <select id="market-exchange-select" aria-label="Добавить биржу в текущую таблицу"></select>
+            </label>
+            <button class="control-button primary" id="market-add-exchange" type="button">Добавить</button>
+          </div>
+          <p class="exchange-manager-status" id="market-exchange-status"></p>
+        </div>
+
+        <div class="warning" id="warning" hidden></div>
+
+        <section class="bot-panel" id="bot-panel" hidden aria-label="Управление торговым ядром">
+          <div class="bot-safety" id="bot-safety"></div>
+          <div class="bot-metrics">
+            <article><span>Режим</span><strong id="bot-mode">—</strong></article>
+            <article><span>Новые входы</span><strong id="bot-entries">—</strong></article>
+            <article><span>Execution-lock</span><strong id="bot-slot">—</strong></article>
+            <article><span id="bot-pnl-label">Realized PnL · текущий режим</span><strong id="bot-pnl">—</strong><small id="bot-daily-risk-reset" hidden></small></article>
+          </div>
+
+          <div class="bot-controls settings-surface">
+            <div class="settings-surface-heading">
+              <div>
+                <h3>Режим и лимиты</h3>
+                <p>Основные ограничения исполнения для всех новых позиций.</p>
+              </div>
+            </div>
+            <div class="settings-field-grid runtime-settings-grid">
+              <label class="settings-field">
+                <span>Режим выполнения</span>
+                <select id="bot-mode-select">
+                  <option value="shadow">Shadow · без ордеров</option>
+                  <option value="paper">Paper · симуляция</option>
+                  <option value="live" disabled>Live · только через конфигурацию</option>
+                </select>
+              </label>
+              <label class="settings-field">
+                <span>Максимум одной ноги · Paper</span>
+                <span class="paper-notional-input">
+                  <input id="paper-leg-notional" type="number" inputmode="decimal" step="0.01" aria-label="Максимум USDT на одну Paper-ногу">
+                  <span>USDT</span>
+                </span>
+              </label>
+              <label class="settings-field">
+                <span id="min-entry-notional-label">Минимальный вход · Paper / Live</span>
+                <span class="paper-notional-input">
+                  <input id="min-entry-notional" type="number" inputmode="decimal" step="0.01" aria-label="Минимальный вход USDT на одну ногу">
+                  <span>USDT</span>
+                </span>
+              </label>
+              <label class="settings-field">
+                <span>Максимум активных позиций</span>
+                <span class="paper-notional-input">
+                  <input id="max-concurrent-positions" type="number" inputmode="numeric" step="1" aria-label="Максимальное количество одновременно открытых позиций">
+                  <span>поз.</span>
+                </span>
+              </label>
+            </div>
+            <div class="settings-action-bar">
+              <p class="sizing-control-note settings-helper" id="sizing-control-note"></p>
+              <div class="settings-action-group">
+                <button class="control-button" id="paper-leg-notional-save" type="button">Сохранить максимум</button>
+                <button class="control-button" id="min-entry-notional-save" type="button">Сохранить минимум</button>
+                <button class="control-button" id="max-concurrent-positions-save" type="button">Сохранить количество позиций</button>
+              </div>
+            </div>
+            <div class="runtime-action-bar">
+              <span>Торговые действия</span>
+              <div class="settings-action-group">
+                <button class="control-button primary" id="bot-toggle-entries" type="button">Включить новые входы</button>
+                <button class="control-button danger" id="bot-safe-exit" type="button" disabled>Безопасно закрыть все позиции</button>
+              </div>
+            </div>
+          </div>
+
+          <article class="bot-section balance-section">
+            <div class="section-heading balance-heading">
+              <div>
+                <h3>Балансы бирж</h3>
+                <span id="balance-source">Paper / Live · USDT</span>
+              </div>
+            </div>
+            <div class="settings-compact-form balance-settings-form">
+              <label class="settings-field">
+                <span>Базовый Paper-баланс / нога</span>
+                <span class="paper-notional-input">
+                  <input id="paper-starting-balance" type="number" inputmode="decimal" step="0.01" aria-label="Базовый Paper-баланс USDT на одну ногу">
+                  <span>USDT</span>
+                </span>
+              </label>
+              <div class="settings-action-bar">
+                <button class="control-button" id="paper-starting-balance-save" type="button">Сохранить баланс</button>
+              </div>
+            </div>
+            <div class="balance-table-scroll">
+              <table class="balance-table">
+                <thead>
+                  <tr>
+                    <th>Биржа</th>
+                    <th>Spot-нога</th>
+                    <th>Futures-нога</th>
+                    <th>Обновлено</th>
+                  </tr>
+                </thead>
+                <tbody id="exchange-balances"></tbody>
+              </table>
+            </div>
+            <p class="balance-note" id="balance-note"></p>
+          </article>
+
+          <article class="bot-section capital-risk-section">
+            <div class="section-heading"><div><h3>Ограничения капитала</h3><p class="settings-helper">Бюджет и проверка обратного выхода фиксируются при открытии; резерв кошелька применяется сразу. Выход — по схождению, сейву или ручной команде.</p></div></div>
+            <div class="settings-field-grid">
+              <label class="settings-field"><span>Общий бюджет позиции / нога</span><span class="paper-notional-input"><input id="risk-position-cap" type="number" min="1" max="100000" step="0.0001"><span>USDT</span></span></label>
+              <label class="settings-field"><span>Максимальная загрузка кошелька</span><span class="paper-notional-input"><input id="risk-wallet-use" type="number" min="1" max="100" step="0.01"><span>%</span></span></label>
+              <label class="settings-field"><span>Лимит убытка при проверке входа / долива</span><span class="paper-notional-input"><input id="risk-entry-loss" type="number" min="0" max="100" step="0.01"><span>%</span></span></label>
+              <label class="settings-field"><span>Минимальный интервал долива, минут</span><input id="risk-add-interval" type="number" min="0" max="1440" step="1"></label>
+            </div>
+            <div class="settings-actions"><p class="settings-helper" id="risk-settings-status"></p><button id="risk-settings-save" class="control-button primary" type="button">Сохранить ограничения</button></div>
+          </article>
+          <article class="bot-section candidate-filter-section">
+            <div class="section-heading candidate-filter-heading">
+              <div>
+                <h3>Фильтр сигналов</h3>
+                <span>candidate → checking → approve → watching</span>
+              </div>
+              <span class="candidate-filter-badge" id="candidate-filter-badge">—</span>
+            </div>
+            <div class="candidate-filter-controls settings-field-grid">
+              <label class="settings-field">
+                <span>Строгость assessment</span>
+                <select id="candidate-filter-strength">
+                  <option value="strict">Строгий</option>
+                  <option value="balanced">Сбалансированный</option>
+                  <option value="flexible">Гибкий</option>
+                  <option value="manual">Вручную</option>
+                </select>
+              </label>
+              <label class="settings-field">
+                <span>Минимальная дельта входа</span>
+                <span class="paper-notional-input candidate-threshold-input">
+                  <input id="candidate-entry-threshold" type="number" min="0.0001" step="0.0001" inputmode="decimal" aria-label="Минимальная дельта входа в процентах">
+                  <span>%</span>
+                </span>
+              </label>
+              <label class="settings-field">
+                <span>Максимальная подозрительная дельта</span>
+                <span class="paper-notional-input candidate-threshold-input">
+                  <input id="candidate-max-spread" type="number" min="0.0001" max="100" step="0.0001" inputmode="decimal" aria-label="Максимальная подозрительная дельта в процентах">
+                  <span>%</span>
+                </span>
+              </label>
+              <label class="settings-field">
+                <span>Минимальная чистая прибыль</span>
+                <span class="paper-notional-input candidate-threshold-input">
+                  <input id="candidate-min-profit" type="number" min="0" max="100000" step="0.0001" inputmode="decimal" aria-label="Минимальная ожидаемая чистая прибыль позиции">
+                  <span>USDT</span>
+                </span>
+              </label>
+            </div>
+            <div class="settings-action-bar">
+              <p class="settings-helper" id="candidate-filter-description"></p>
+              <button class="control-button primary" id="candidate-filter-save" type="button">Сохранить фильтр</button>
+            </div>
+            <div class="candidate-filter-values settings-field-grid">
+              <label class="settings-field">
+                <span>Safety buffer</span>
+                <span class="paper-notional-input"><input id="candidate-filter-safety" type="number" min="0" max="5" step="0.0001" inputmode="decimal" aria-label="Safety buffer в процентах"><span>%</span></span>
+              </label>
+              <label class="settings-field">
+                <span>Max slippage / нога</span>
+                <span class="paper-notional-input"><input id="candidate-filter-slippage" type="number" min="0" max="5" step="0.0001" inputmode="decimal" aria-label="Максимальное проскальзывание одной ноги в процентах"><span>%</span></span>
+              </label>
+              <label class="settings-field">
+                <span>Min 24h volume / нога</span>
+                <span class="paper-notional-input"><input id="candidate-filter-volume" type="number" min="0" max="1000000000000" step="0.0001" inputmode="decimal" aria-label="Минимальный оборот рынка за 24 часа в USDT"><span>USDT</span></span>
+              </label>
+            </div>
+            <div class="candidate-filter-locked">
+              <span>Всегда обязательные проверки</span>
+              <div id="candidate-filter-locked-checks"></div>
+            </div>
+            <div class="advanced-settings-block">
+              <div class="section-heading">
+                <div><h3>Механизм входа</h3><span>Persisted ENTRY_WATCH и поэтапные транши</span></div>
+              </div>
+              <div class="advanced-settings-grid settings-field-grid">
+                <label class="settings-field"><span>Режим</span><select id="entry-strategy-mode"><option value="staged">Staged</option><option value="full">Full</option></select></label>
+                <label class="settings-field"><span>Первая доля</span><select id="entry-initial-fraction"><option value="8">1/8</option><option value="4">1/4</option><option value="2">1/2</option><option value="1">Вся сумма</option></select></label>
+                <label class="settings-field"><span>Макс. траншей</span><input id="entry-max-tranches" type="number" min="1" max="8" step="1"></label>
+                <label class="settings-field"><span>Мин. наблюдение, сек</span><input id="entry-min-observation" type="number" min="5" max="600" step="1"></label>
+                <label class="settings-field"><span>Макс. наблюдение, сек</span><input id="entry-max-observation" type="number" min="10" max="3600" step="1"></label>
+                <label class="settings-field"><span>Независимых хаёв</span><input id="entry-high-episodes" type="number" min="1" max="10" step="1"></label>
+                <label class="settings-field"><span>Rearm drop</span><span class="paper-notional-input"><input id="entry-rearm-drop" type="number" min="0.001" max="5" step="0.001"><span>%</span></span></label>
+                <label class="settings-field"><span>Откат для входа</span><span class="paper-notional-input"><input id="entry-reversal-drop" type="number" min="0.001" max="5" step="0.001"><span>%</span></span></label>
+                <label class="settings-field"><span>Подтверждений</span><input id="entry-reversal-confirmations" type="number" min="1" max="10" step="1"></label>
+                <label class="settings-field"><span>Улучшение для долива</span><span class="paper-notional-input"><input id="entry-min-improvement" type="number" min="0" max="5" step="0.001"><span>%</span></span></label>
+              </div>
+              <div class="settings-toggle-row">
+                <label class="settings-check"><input id="entry-reserve-live" type="checkbox" role="switch"><span>Резервировать остаток cap в Live</span></label>
+              </div>
+              <div class="settings-action-bar">
+                <p class="exchange-manager-status" id="entry-strategy-status"></p>
+                <button class="control-button primary" id="entry-strategy-save" type="button">Сохранить механизм входа</button>
+              </div>
+            </div>
+            <div class="advanced-settings-block">
+              <div class="section-heading">
+                <div><h3>Автосейв позиции</h3><span>По таймеру включает save, но не отправляет exit-ордер</span></div>
+              </div>
+              <div class="settings-toggle-row">
+                <label class="settings-check"><input id="auto-save-enabled" type="checkbox" role="switch"><span>Автосейв включён</span></label>
+                <label class="settings-check"><input id="auto-save-apply-open" type="checkbox" role="switch"><span>Применить новый таймер к открытым позициям</span></label>
+              </div>
+              <div class="advanced-settings-grid settings-field-grid autosave-settings-grid">
+                <label class="settings-field"><span>Через, минут</span><input id="auto-save-after" type="number" min="1" max="1440" step="1"></label>
+                <label class="settings-field"><span>Допуск net PnL</span><span class="paper-notional-input"><input id="auto-save-tolerance" type="number" min="0" max="100000" step="0.0001"><span>USDT</span></span></label>
+              </div>
+              <div class="settings-action-bar">
+                <p class="exchange-manager-status" id="auto-save-settings-status"></p>
+                <button class="control-button primary" id="auto-save-settings-save" type="button">Сохранить автосейв</button>
+              </div>
+            </div>
+          </article>
+
+          <div class="bot-grid">
+            <article class="bot-section">
+              <div class="section-heading exchange-manager-heading">
+                <h3>Наблюдаемые биржи</h3>
+                <span id="bot-exchange-limit">—</span>
+              </div>
+              <div id="bot-exchanges" class="exchange-chips"></div>
+              <div class="exchange-controls">
+                <label>
+                  <span class="sr-only">Добавить биржу</span>
+                  <select id="bot-exchange-select" aria-label="Добавить биржу"></select>
+                </label>
+                <button class="control-button primary" id="bot-add-exchange" type="button">Добавить</button>
+              </div>
+              <p class="exchange-manager-status" id="bot-exchange-status"></p>
+              <div class="venue-counts" id="bot-venue-counts"></div>
+            </article>
+            <article class="bot-section active-positions-section">
+              <div class="section-heading active-positions-heading">
+                <h3>Активные позиции</h3>
+                <span id="bot-position-count">0/—</span>
+              </div>
+              <div id="bot-position" class="empty-state">Позиции отсутствуют</div>
+            </article>
+            <article class="bot-section coin-blacklist-section">
+              <div class="section-heading exchange-manager-heading">
+                <h3>Blacklist монет</h3>
+                <span id="bot-blacklist-count">0</span>
+              </div>
+              <div id="bot-blacklist" class="exchange-chips blacklist-chips"></div>
+              <div class="exchange-controls">
+                <label>
+                  <span class="sr-only">Добавить монету в blacklist</span>
+                  <input id="bot-blacklist-input" type="text" list="bot-blacklist-options" maxlength="20" placeholder="Тикер, например CC" autocomplete="off" aria-label="Тикер монеты для blacklist">
+                  <datalist id="bot-blacklist-options"></datalist>
+                </label>
+                <button class="control-button danger" id="bot-add-blacklist" type="button">Заблокировать</button>
+              </div>
+              <div class="settings-subsection-heading">
+                <div>
+                  <h4>Автоматическая блокировка спама</h4>
+                  <p>Пороговые условия и длительность временной блокировки.</p>
+                </div>
+              </div>
+              <div class="settings-toggle-row">
+                <label class="settings-check"><input id="auto-blacklist-enabled" type="checkbox" role="switch"><span>Автоблокировка включена</span></label>
+                <label class="settings-check"><input id="auto-blacklist-dry-run" type="checkbox" role="switch"><span>Только наблюдение (dry-run)</span></label>
+              </div>
+              <div class="advanced-settings-grid settings-field-grid auto-blacklist-settings-grid">
+                <label class="settings-field"><span>Блокировка, часов</span><input id="auto-blacklist-hours" type="number" min="0" max="168" step="1" inputmode="numeric" aria-label="Часы автоблокировки"></label>
+                <label class="settings-field"><span>Блокировка, минут</span><input id="auto-blacklist-minutes" type="number" min="0" max="59" step="1" inputmode="numeric" aria-label="Минуты автоблокировки"></label>
+                <label class="settings-field"><span>Окно, мин</span><input id="auto-blacklist-window" type="number" min="1" max="1440" step="1"></label>
+                <label class="settings-field"><span>Мин. кандидатов</span><input id="auto-blacklist-candidates" type="number" min="1" max="100000" step="1"></label>
+                <label class="settings-field"><span>Мин. assessment</span><input id="auto-blacklist-assessments" type="number" min="1" max="100000" step="1"></label>
+                <label class="settings-field"><span>Частота / мин</span><input id="auto-blacklist-rate" type="number" min="0.0001" max="100000" step="0.0001"></label>
+                <label class="settings-field"><span>Reject ratio</span><span class="paper-notional-input"><input id="auto-blacklist-reject-ratio" type="number" min="0.0001" max="100" step="0.0001"><span>%</span></span></label>
+                <label class="settings-field"><span>Dominant reject count</span><input id="auto-blacklist-dominant-count" type="number" min="1" max="100000" step="1"></label>
+                <label class="settings-field"><span>Dominant ratio</span><span class="paper-notional-input"><input id="auto-blacklist-dominant-ratio" type="number" min="0.0001" max="100" step="0.0001"><span>%</span></span></label>
+                <label class="settings-field"><span>Защита approve, мин</span><input id="auto-blacklist-protection" type="number" min="1" max="43200" step="1"></label>
+                <label class="settings-field"><span>Маршрутов до coin-ban</span><input id="auto-blacklist-min-routes" type="number" min="2" max="100" step="1"></label>
+              </div>
+              <div class="settings-toggle-row">
+                <label class="settings-check"><input id="auto-blacklist-route-first" type="checkbox" role="switch"><span>Сначала блокировать маршрут</span></label>
+              </div>
+              <div class="structural-class-controls">
+                <span>Структурные причины reject, учитываемые для автоблокировки</span>
+                <div class="settings-toggle-row">
+                  <label class="settings-check compact"><input type="checkbox" data-auto-blacklist-class="insufficient-size" role="switch"><span>Недостаточный размер</span></label>
+                  <label class="settings-check compact"><input type="checkbox" data-auto-blacklist-class="sanity-limit" role="switch"><span>Sanity limit</span></label>
+                  <label class="settings-check compact"><input type="checkbox" data-auto-blacklist-class="low-volume" role="switch"><span>Низкий объём</span></label>
+                  <label class="settings-check compact"><input type="checkbox" data-auto-blacklist-class="insufficient-depth" role="switch"><span>Недостаточная глубина</span></label>
+                </div>
+              </div>
+              <div class="settings-action-bar">
+                <div class="settings-status-stack">
+                  <p class="exchange-manager-status" id="bot-blacklist-status">Ручной и автоматический blacklist.</p>
+                  <p class="exchange-manager-status auto-blacklist-status" id="auto-blacklist-status"></p>
+                </div>
+                <button class="control-button primary" id="auto-blacklist-save" type="button">Сохранить автоблокировку</button>
+              </div>
+            </article>
+          </div>
+
+          <article class="bot-section signal-section">
+            <div class="section-heading">
+              <h3>Последние сигналы</h3>
+              <span>журнал SQLite</span>
+            </div>
+            <div class="signal-list" id="bot-signals"></div>
+          </article>
+
+        </section>
+
+        <section class="statistics-panel" id="statistics-panel" hidden aria-label="Статистика торговой системы">
+          <article class="bot-section trade-stats-section">
+            <div class="section-heading trade-stats-heading">
+              <div>
+                <h3>Статистика сделок</h3>
+                <span id="trade-stats-source">SQLite · только закрытые позиции</span>
+              </div>
+              <div class="stats-filters">
+                <label>
+                  <span class="sr-only">Режим статистики</span>
+                  <select id="trade-stats-mode" aria-label="Режим статистики">
+                    <option value="paper">Paper</option>
+                    <option value="live">Live</option>
+                  </select>
+                </label>
+                <label>
+                  <span class="sr-only">Период статистики</span>
+                  <select id="trade-stats-period" aria-label="Период статистики">
+                    <option value="today">Сегодня</option>
+                    <option value="sevenDays">7 дней</option>
+                    <option value="all">Всё время</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="trade-kpis">
+              <article><span>Realized PnL</span><strong id="trade-stat-pnl">—</strong></article>
+              <article><span>Закрытые сделки</span><strong id="trade-stat-count">—</strong></article>
+              <article><span>Win rate</span><strong id="trade-stat-win-rate">—</strong></article>
+              <article><span>Средний PnL</span><strong id="trade-stat-average">—</strong></article>
+              <article><span>Profit factor</span><strong id="trade-stat-profit-factor">—</strong></article>
+              <article><span>Max drawdown</span><strong id="trade-stat-drawdown">—</strong></article>
+              <article><span>Среднее удержание</span><strong id="trade-stat-holding">—</strong></article>
+              <article><span>Лучший / худший</span><strong id="trade-stat-best-worst">—</strong></article>
+            </div>
+
+            <div class="trade-outcomes" id="trade-outcomes"></div>
+
+            <div class="equity-chart-section">
+              <div class="section-heading">
+                <div>
+                  <h3>Equity по биржам</h3>
+                  <span id="equity-chart-source">Часовые snapshots SQLite</span>
+                </div>
+              </div>
+              <svg id="equity-chart" class="equity-chart" viewBox="0 0 1000 260" role="img" aria-label="График общей суммы средств"></svg>
+              <p class="balance-note" id="equity-chart-note"></p>
+            </div>
+
+            <div class="profitability-grid">
+              <section>
+                <div class="section-heading"><h3>Топ маршрутов Spot → Futures</h3><span>30 дней · до 10 строк</span></div>
+                <div class="trade-history-scroll">
+                  <table class="trade-history-table profitability-table">
+                    <thead><tr><th>Маршрут</th><th>В плюс</th><th>Всего</th><th>Win rate</th><th>Net PnL</th><th>Выборка</th></tr></thead>
+                    <tbody id="route-profitability-body"></tbody>
+                  </table>
+                </div>
+              </section>
+              <section>
+                <div class="section-heading"><h3>Биржи по роли</h3><span>Spot и Futures отдельно</span></div>
+                <div class="trade-history-scroll">
+                  <table class="trade-history-table profitability-table">
+                    <thead><tr><th>Биржа / роль</th><th>В плюс</th><th>Всего</th><th>Win rate</th><th>Net PnL</th><th>Точность</th></tr></thead>
+                    <tbody id="venue-profitability-body"></tbody>
+                  </table>
+                </div>
+              </section>
+            </div>
+
+            <div class="trade-history-scroll">
+              <table class="trade-history-table">
+                <thead>
+                  <tr>
+                    <th>Закрыта</th>
+                    <th>Монета</th>
+                    <th>Направление</th>
+                    <th>Entry / Exit</th>
+                    <th>Удержание</th>
+                    <th>Причина</th>
+                    <th>PnL</th>
+                  </tr>
+                </thead>
+                <tbody id="trade-history-body">
+                  <tr><td colspan="7" class="empty-trades">Закрытых сделок пока нет</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section class="settings-panel" id="settings-panel" hidden aria-label="Настройки API бирж">
+          <article class="bot-section settings-card appearance-settings-card">
+            <div class="section-heading settings-heading">
+              <div>
+                <h3>Оформление</h3>
+                <span>Тема применяется сразу и сохраняется только в этом браузере</span>
+              </div>
+              <span class="candidate-filter-badge" id="theme-status">СИСТЕМНАЯ</span>
+            </div>
+            <div class="theme-settings-layout">
+              <label class="theme-selector">
+                <span>Цветовая тема</span>
+                <select id="theme-select" aria-label="Цветовая тема"></select>
+              </label>
+              <div class="theme-preview" aria-hidden="true">
+                <span class="theme-preview-orb"></span>
+                <span class="theme-preview-colors">
+                  <i></i><i></i><i></i><i></i>
+                </span>
+                <strong id="theme-preview-label">MATTE AERO GLASS</strong>
+              </div>
+            </div>
+          </article>
+
+          <article class="bot-section settings-card">
+            <div class="section-heading settings-heading">
+              <div>
+                <h3>API-доступы бирж</h3>
+                <span>Локальный файл .env · значения ключей никогда не возвращаются в браузер</span>
+              </div>
+              <span class="candidate-filter-badge" id="settings-restart-badge">БЕЗ ИЗМЕНЕНИЙ</span>
+            </div>
+            <p class="settings-warning">Используйте ключи без права вывода средств и с IP allowlist. Сохранение не включает Live и не перезапускает бота. Новые доступы применяются только после безопасного перезапуска.</p>
+            <div class="credential-form settings-field-grid">
+              <label class="settings-field">
+                <span>Биржа CCXT</span>
+                <select id="credential-exchange"></select>
+              </label>
+              <label class="settings-field">
+                <span>API key</span>
+                <input id="credential-api-key" type="password" maxlength="1024" autocomplete="new-password" spellcheck="false">
+              </label>
+              <label class="settings-field">
+                <span>Secret</span>
+                <input id="credential-secret" type="password" maxlength="1024" autocomplete="new-password" spellcheck="false">
+              </label>
+              <label class="settings-field">
+                <span>Password / passphrase · если требуется</span>
+                <input id="credential-password" type="password" maxlength="1024" autocomplete="new-password" spellcheck="false">
+              </label>
+            </div>
+            <div class="credential-list" id="credential-list"></div>
+            <div class="settings-action-bar">
+              <p class="exchange-manager-status" id="credential-status"></p>
+              <button class="control-button primary" id="credential-save" type="button" disabled>Сохранить доступ</button>
+            </div>
+          </article>
+        </section>
+
+        <div class="table-scroll" id="table-scroll">
+          <table id="market-table">
+            <caption class="sr-only" id="market-caption">Актуальные цены и дельты топовых криптовалют по биржам</caption>
+            <thead id="market-head"></thead>
+            <tbody id="market-body">
+              <tr><td class="loading-cell">Инициализация WebSocket-потоков…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="matrix-footer" id="matrix-footer">
+          <div class="legend">
+            <span><i class="legend-dot live"></i>Live</span>
+            <span><i class="legend-dot stale"></i>Stale</span>
+            <span><i class="legend-dot missing"></i>N/A</span>
+          </div>
+          <p id="last-update">Последнее обновление: —</p>
+        </footer>
+      </section>
+
+      <p class="safety-note" id="safety-note">Инициализация торгового режима…</p>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
