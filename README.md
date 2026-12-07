@@ -1,6 +1,6 @@
-https://github.com/user-attachments/assets/189ff299-395f-46d4-95ba-51d221944595
-
 # Event Horizon
+
+https://github.com/user-attachments/assets/189ff299-395f-46d4-95ba-51d221944595
 
 Сканер рынков и торговое ядро для Spot/Futures convergence arbitrage: топ-100 монет
 из CoinGecko, стаканы через CCXT, браузерный дашборд, журнал сигналов и позиций в SQLite.
