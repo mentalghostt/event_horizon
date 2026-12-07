@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/189ff299-395f-46d4-95ba-51d221944595
+
 # Event Horizon
 
 Сканер рынков и торговое ядро для Spot/Futures convergence arbitrage: топ-100 монет
